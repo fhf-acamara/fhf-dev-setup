@@ -103,6 +103,13 @@ Optional top-level `activate: [<command>]` adds repo-level activation after the 
 | `request` | Who to ask, and how. |
 | `howto` | Optional. How to use it once granted. With `needs_mfa`: what to run after `mfa_login`, using the session profile. |
 
+A repo that installs packages from AWS CodeArtifact also gets `<repo>/codeartifact.mk`, included by
+the root Makefile, so `make mfa <code> <repo>` does MFA login, install, logout in one command. It sets
+`<repo>.domain`, `.repo`, `.format` (npm, maven, pypi), `.pkg`, `.dir` and `<repo>.install`, a shell
+snippet run with `$$token` and `$$url` already set (see `fhf-los-dashboard/codeartifact.mk`).
+The MFA part stays generic in the Makefile; each repo has its own domain (front end:
+`fhf-react-packages`, back end: probably `dev-nlos`, to be confirmed).
+
 ### `config[]`
 
 | Field | Meaning |

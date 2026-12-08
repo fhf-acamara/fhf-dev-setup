@@ -1,77 +1,89 @@
 SHELL := /bin/bash
-.SHELLFLAGS := -eu -o pipefail -c
 .DEFAULT_GOAL := help
+
+# ── Generic: MFA session + CodeArtifact plumbing (no project-specific facts) ──────────
+# Each project that installs packages from CodeArtifact adds
+#   skills/dev-setup/catalog/<project>/codeartifact.mk
+# defining <project>.domain/.repo/.format/.pkg/.dir and <project>.install (see the
+# fhf-los-dashboard one). Its shell snippet runs after MFA login with $$token and $$url set.
 
 PROFILE   := fhf-mfa
 REGION    := us-east-1
-CA_DOMAIN := dev-nlos
 CA_OWNER  := 248429493463
 DURATION  := 43200
-PKG       := @fhf/fhf-react-components
 WORKSPACE ?= $(or $(shell cat $(HOME)/.config/fhf-dev-setup/workspace 2>/dev/null),$(abspath $(CURDIR)/..))
-REPO_DIR  ?= $(WORKSPACE)/fhf-los-dashboard
+CATALOG   := $(CURDIR)/skills/dev-setup/catalog
+REPO_DIR  ?=
 CA_REPO   ?=
 CODE      ?=
+PROJECT   ?=
 
-AWS_MFA := aws --profile $(PROFILE) --region $(REGION)
-CA_ARGS := --domain $(CA_DOMAIN) --domain-owner $(CA_OWNER)
-DENIED  := not authorized|AccessDenied|ResourceNotFound|Forbidden|Not Found|Unauthorized|\b40[134]\b
+CA_PROJECTS := $(sort $(patsubst $(CATALOG)/%/codeartifact.mk,%,$(wildcard $(CATALOG)/*/codeartifact.mk)))
+include $(wildcard $(CATALOG)/*/codeartifact.mk)
 
 ifeq (mfa,$(firstword $(MAKECMDGOALS)))
-  CODE := $(word 2,$(MAKECMDGOALS))
-  ifneq (,$(CODE))
-    $(eval $(CODE):;@:)
+  CODE    := $(or $(word 2,$(MAKECMDGOALS)),$(CODE))
+  PROJECT := $(or $(word 3,$(MAKECMDGOALS)),$(PROJECT))
+  $(foreach w,$(wordlist 2,3,$(MAKECMDGOALS)),$(eval $(w):;@:))
+endif
+# Only one project has CodeArtifact packages: it is the default.
+ifeq (,$(PROJECT))
+  ifeq (1,$(words $(CA_PROJECTS)))
+    PROJECT := $(CA_PROJECTS)
   endif
 endif
 
-.PHONY: help mfa mfa-login mfa-logout
+# The chosen project's settings (REPO_DIR / CA_REPO on the command line win).
+CA_DOMAIN = $($(PROJECT).domain)
+CA_REPO_  = $(or $(CA_REPO),$($(PROJECT).repo))
+CA_FORMAT = $($(PROJECT).format)
+CA_PKG    = $($(PROJECT).pkg)
+CA_DIR    = $(or $(REPO_DIR),$($(PROJECT).dir))
 
-help:
-	@echo "make mfa <MFA code>    install $(PKG) into $(REPO_DIR) from CodeArtifact"
-	@echo "                       (MFA login, yarn install, MFA logout)"
-	@echo "options: REPO_DIR=<path to fhf-los-dashboard>  CA_REPO=<CodeArtifact repository>"
-	@echo "on failure make ends with 'Error N': 2 usage, 3 no access (open a GEARS ticket), 4 MFA login failed"
+AWS_MFA := aws --profile $(PROFILE) --region $(REGION)
+CA_ARGS  = --domain $(CA_DOMAIN) --domain-owner $(CA_OWNER)
+DENIED  := not authorized|AccessDenied|ResourceNotFound|Forbidden|Not Found|Unauthorized|\b40[134]\b
 
-mfa:
-	@[[ "$(CODE)" =~ ^[0-9]{6}$$ ]] || { echo "usage: make mfa <6-digit MFA code>" >&2; exit 2; }
-	@[[ -f "$(REPO_DIR)/package.json" ]] || { echo "fhf-los-dashboard not found at $(REPO_DIR); clone it or pass REPO_DIR=<path>" >&2; exit 2; }
-	@set -o pipefail; log=$$(mktemp); \
-	trap 'rm -f "$$log"; $(MAKE) --no-print-directory -C "$(CURDIR)" mfa-logout' EXIT; \
+# Shell prelude for <project>.install (needs $$log): defines no_access/fail and sets $$token and $$url.
+CA_PRELUDE = \
 	no_access() { \
 	  who=$$($(AWS_MFA) sts get-caller-identity --query Arn --output text 2>/dev/null || echo "your AWS IAM user"); \
 	  echo "" >&2; \
-	  echo "NO ACCESS to $(PKG) in CodeArtifact: $$1" >&2; \
-	  echo "Open a GEARS ticket requesting read access to fhf-react-components:" >&2; \
-	  echo "  package    $(PKG)" >&2; \
-	  echo "  where      CodeArtifact domain $(CA_DOMAIN), account $(CA_OWNER), region $(REGION)" >&2; \
+	  echo "NO ACCESS to $(CA_PKG) in CodeArtifact: $$1" >&2; \
+	  echo "Open a GEARS ticket requesting read access for $(PROJECT):" >&2; \
+	  echo "  package    $(CA_PKG)" >&2; \
+	  echo "  where      CodeArtifact domain $(CA_DOMAIN), repository $(CA_REPO_), account $(CA_OWNER), region $(REGION)" >&2; \
 	  echo "  for        $$who" >&2; \
 	  exit 3; \
 	}; \
 	fail() { if grep -qiE '$(DENIED)' "$$log"; then no_access "$$1"; fi; cat "$$log" >&2; exit 1; }; \
+	token=$$($(AWS_MFA) codeartifact get-authorization-token $(CA_ARGS) \
+	  --query authorizationToken --output text 2>"$$log") || fail "cannot get an authorization token"; \
+	url=$$($(AWS_MFA) codeartifact get-repository-endpoint $(CA_ARGS) --repository "$(CA_REPO_)" \
+	  --format $(CA_FORMAT) --query repositoryEndpoint --output text 2>"$$log") \
+	  || fail "repository $(CA_REPO_) not available"; \
+	echo "installing dependencies of $(CA_DIR) from CodeArtifact $(CA_DOMAIN)/$(CA_REPO_)";
+
+.PHONY: help mfa mfa-login mfa-logout
+
+help:
+	@echo "make mfa <MFA code> [project]   install a project's CodeArtifact packages"
+	@echo "                                (MFA login, install, MFA logout)"
+	@echo "projects: $(or $(CA_PROJECTS),none)$(if $(PROJECT), (default $(PROJECT)))"
+	@echo "options: REPO_DIR=<path to the project>  CA_REPO=<CodeArtifact repository>"
+	@echo "on failure make ends with 'Error N': 2 usage, 3 no access (open a GEARS ticket), 4 MFA login failed"
+
+mfa:
+	@[[ "$(CODE)" =~ ^[0-9]{6}$$ ]] || { echo "usage: make mfa <6-digit MFA code> [project]" >&2; exit 2; }
+	@[[ -n "$(PROJECT)" ]] || { echo "which project? make mfa <code> <project>, one of: $(CA_PROJECTS)" >&2; exit 2; }
+	@[[ " $(CA_PROJECTS) " == *" $(PROJECT) "* ]] \
+	  || { echo "$(PROJECT) has no catalog/$(PROJECT)/codeartifact.mk; one of: $(CA_PROJECTS)" >&2; exit 2; }
+	@[[ -d "$(CA_DIR)" ]] || { echo "$(PROJECT) not found at $(CA_DIR); clone it or pass REPO_DIR=<path>" >&2; exit 2; }
+	@set -o pipefail; log=$$(mktemp); \
+	trap 'rm -f "$$log"; $(MAKE) --no-print-directory -C "$(CURDIR)" mfa-logout' EXIT; \
 	$(MAKE) --no-print-directory mfa-login CODE="$(CODE)" \
 	  || { echo "MFA login failed: wrong or expired code? Run again with a fresh code." >&2; exit 4; }; \
-	token=$$($(AWS_MFA) codeartifact get-authorization-token $(CA_ARGS) --query authorizationToken --output text 2>"$$log") \
-	  || fail "cannot get an authorization token"; \
-	repo="$(CA_REPO)"; \
-	if [[ -z "$$repo" ]]; then \
-	  repos=$$($(AWS_MFA) codeartifact list-repositories-in-domain $(CA_ARGS) --query 'repositories[].name' --output text 2>"$$log" | tr '\t' '\n') \
-	    || fail "cannot list repositories (or pass CA_REPO=<name> if you know it)"; \
-	  n=$$(printf '%s' "$$repos" | grep -c . || true); \
-	  [[ $$n -eq 1 ]] || { echo "found $$n repositories in $(CA_DOMAIN); run again with CA_REPO=<name>:" >&2; echo "$$repos" >&2; exit 2; }; \
-	  repo=$$repos; \
-	fi; \
-	url=$$($(AWS_MFA) codeartifact get-repository-endpoint $(CA_ARGS) --repository "$$repo" --format npm \
-	  --query repositoryEndpoint --output text 2>"$$log") \
-	  || fail "repository $$repo not available"; \
-	echo "installing dependencies of $(REPO_DIR) from CodeArtifact repository $$repo"; \
-	if ! ( cd "$(REPO_DIR)" && FHF_COMPONENTS_CODEARTIFACT_TOKEN="$$token" FHF_COMPONENTS_CODEARTIFACT_URL="$$url" \
-	       YARN_ENABLE_IMMUTABLE_INSTALLS=false yarn install ) 2>&1 | tee "$$log"; then \
-	  if grep -q 'fhf-react-components' "$$log" && grep -qiE '$(DENIED)' "$$log"; then no_access "yarn could not download it"; fi; \
-	  exit 1; \
-	fi; \
-	version=$$(cd "$(REPO_DIR)" && node -p "require('./node_modules/$(PKG)/package.json').version" 2>/dev/null) \
-	  || { echo "yarn install finished but $(PKG) is not in node_modules" >&2; exit 1; }; \
-	echo "installed $(PKG) $$version"
+	$(CA_PRELUDE) $($(PROJECT).install)
 
 mfa-login:
 	@[[ "$(CODE)" =~ ^[0-9]{6}$$ ]] || { echo "usage: make mfa-login CODE=<6-digit MFA code>" >&2; exit 2; }

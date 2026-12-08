@@ -83,14 +83,14 @@ access:
     for: Installing the private package @fhf/fhf-react-components from AWS
     # Passes while the saved MFA session (profile fhf-mfa) is valid — in any terminal.
     check: >-
-      aws codeartifact get-authorization-token --profile fhf-mfa --domain dev-nlos
+      aws codeartifact get-authorization-token --profile fhf-mfa --domain fhf-react-packages
       --domain-owner 248429493463 --region us-east-1 --query expiration --output text
     needs_mfa: true               # Custom_MFA_Policy denies it without an MFA session
     blocking: false
     alternative: local-lib        # no AWS needed at all
     request: >-
       Open a GEARS ticket requesting read access to fhf-react-components
-      (@fhf/fhf-react-components, CodeArtifact domain dev-nlos, account 248429493463,
+      (@fhf/fhf-react-components, CodeArtifact domain fhf-react-packages, repository FHF-React-Packages, account 248429493463,
       us-east-1) for your AWS IAM user. Needs an AWS IAM user with an MFA device first.
     mfa_guide: https://firsthelpfinancial.atlassian.net/wiki/spaces/TE/pages/2746712166/Authenticate+with+AWS+Account+using+MFA+in+Local+Terminal
     # One-time setup done: AWS CLI, long-term access keys (default profile), an MFA device.
@@ -123,25 +123,27 @@ access:
     howto: |
       Preferred: the skill asks the developer for a fresh MFA code in chat and at once runs
       ONE command from the fhf-dev-setup folder (the developer may also run it themselves):
-        make mfa <MFA_CODE>
+        make mfa <MFA_CODE> fhf-los-dashboard
       It logs in with MFA, runs yarn install in <workspace>/fhf-los-dashboard with a
-      CodeArtifact token, and always logs out. Options: REPO_DIR=..., CA_REPO=...
+      CodeArtifact token (domain fhf-react-packages, repository FHF-React-Packages, set in
+      catalog/fhf-los-dashboard/codeartifact.mk), and always logs out.
+      Options: REPO_DIR=..., CA_REPO=...
       Success prints "installed @fhf/fhf-react-components <version>". On failure make's last
-      line is "make: *** [mfa] Error N": 2 usage, or several repositories (rerun with
-      CA_REPO); 3 no access (forbidden or not found, also prints "NO ACCESS") -> ask the
+      line is "make: *** [mfa] Error N": 2 usage (bad code, unknown project, repo not
+      cloned); 3 no access (forbidden or not found, also prints "NO ACCESS") -> ask the
       developer to open a GEARS ticket, text in `request`, and offer local-lib;
       4 wrong or expired MFA code -> fresh code.
       After exit 0, confirm the package is in node_modules; the session is already gone.
       Manual way, after mfa_login, the skill runs the install itself (no secrets printed):
         FHF_COMPONENTS_CODEARTIFACT_TOKEN=$(aws codeartifact get-authorization-token --profile fhf-mfa \
-          --domain dev-nlos --domain-owner 248429493463 --region us-east-1 \
+          --domain fhf-react-packages --domain-owner 248429493463 --region us-east-1 \
           --query authorizationToken --output text) \
-        FHF_COMPONENTS_CODEARTIFACT_URL=<npm endpoint of the dev-nlos repository> \
+        FHF_COMPONENTS_CODEARTIFACT_URL=https://fhf-react-packages-248429493463.d.codeartifact.us-east-1.amazonaws.com/npm/FHF-React-Packages/ \
         yarn install
-      The URL follows .env.aws.example; find it with
-      'aws codeartifact list-repositories-in-domain --profile fhf-mfa --domain dev-nlos' and
+      The URL is the one in fhf-react-components/env.aws; or find it with
+      'aws codeartifact list-repositories-in-domain --profile fhf-mfa --domain fhf-react-packages' and
       'aws codeartifact get-repository-endpoint --profile fhf-mfa --format npm ...'.
-      Note: the common 'codearton' helper exports CODEARTIFACT_AUTH_TOKEN, which yarn does NOT read.
+      Note: the common 'codearton' helper is for the BACKEND domain dev-nlos (and exports CODEARTIFACT_AUTH_TOKEN, which yarn does NOT read). The front end uses domain fhf-react-packages (see fhf-react-components/env.aws).
 
   - id: okta-user
     label: a login for the app (Okta)

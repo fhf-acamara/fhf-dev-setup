@@ -10,6 +10,7 @@ access and config, fixes what is safe and explains the rest, starts the app and 
 
 ```
 .claude-plugin/            plugin + marketplace definitions
+Makefile                   make mfa <code> <repo>: MFA login, CodeArtifact install, logout (generic)
 skills/dev-setup/
   SKILL.md                 the generic flow (no repo-specific facts)
   scripts/check.sh         runs one check: bash, repo's runtime activation, no prompts, timeout
@@ -18,6 +19,8 @@ skills/dev-setup/
     <repo>/manifest.yaml   everything one repo needs, its stack included (runtimes, versions,
                            how to install/activate them) — self-contained, nothing shared
     <repo>/*.sh            helper scripts referenced by that manifest
+    <repo>/codeartifact.mk  only if it installs packages from CodeArtifact: domain, repo and
+                           install command, included by the Makefile
 ```
 
 ## Catalog (POC)
@@ -41,3 +44,8 @@ Later: publish through the org plugin marketplace so it is one install for every
 Ask Claude to run a repo that is not in the catalog: the skill switches to discovery
 mode, drafts a manifest from the repo's README/CI/build files, runs it, and offers the
 corrected manifest as a new catalog entry. Review and commit it here.
+
+If the repo installs packages from AWS CodeArtifact, add `catalog/<repo>/codeartifact.mk`
+(copy the fhf-los-dashboard one: its domain, repository, format and install command).
+The Makefile picks it up; `make help` lists it. Each repo names its own domain: front end
+uses `fhf-react-packages`, so do not reuse it for a back-end repo.
