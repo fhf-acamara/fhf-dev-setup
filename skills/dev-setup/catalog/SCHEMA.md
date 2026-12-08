@@ -77,6 +77,7 @@ Optional top-level `activate: [<command>]` adds repo-level activation after the 
 | Field | Meaning |
 |---|---|
 | `id` | Short name (`git`, `yarn`, `port-3000`). |
+| `label` | How to name it to the developer, in plain words ("port 3000 (must be free)"). |
 | `check` | Passes if the tool is usable. |
 | `blocking` | `true` = the app cannot run without it. |
 | `why` | Optional. Why it matters, or what was tested. |
@@ -89,6 +90,7 @@ Optional top-level `activate: [<command>]` adds repo-level activation after the 
 | Field | Meaning |
 |---|---|
 | `id` | Short name (`github`, `codeartifact`). |
+| `label` | How to name it to the developer ("the AWS package registry (CodeArtifact)"). |
 | `for` | What needs this access. |
 | `check` | Passes if the developer has it, or `null`. |
 | `needs_mfa` | `true` = only works with an MFA session. `check` must use the saved session profile, so it can pass in any terminal. |
@@ -106,6 +108,7 @@ Optional top-level `activate: [<command>]` adds repo-level activation after the 
 | Field | Meaning |
 |---|---|
 | `id`, `file` | Short name and path of the file to create. |
+| `label` | How to name it to the developer ("the .env file with the DEV settings"). |
 | `template` | Optional. File to start from. |
 | `check` | Passes if the file exists and looks filled in. |
 | `blocking` | `true` = the app cannot run without it. |
@@ -120,7 +123,7 @@ Optional top-level `activate: [<command>]` adds repo-level activation after the 
 |---|---|
 | `replaces` | The access `id` it avoids. |
 | `requires` | What the developer needs instead, in words. |
-| `checks[]` | Commands that prove `requires` is met: `id`, `check`, `request`. Run during diagnosis; any failure blocks this path. |
+| `checks[]` | Commands that prove `requires` is met: `id`, `label`, `check`, `request`. Run during diagnosis; any failure blocks this path. |
 | `steps` | Commands to run; scripts are relative to this catalog folder. |
 | `undo` | Command that reverts it. |
 | `caveats` | What to know before choosing it. |

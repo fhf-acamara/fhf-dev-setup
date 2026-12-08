@@ -107,20 +107,11 @@ Classify each result:
 | BLOCKER | failed and `blocking: true`: the app cannot run until it is fixed |
 | MANUAL | `check: null`: ask the developer |
 
-Show **one table** (item · status · found · next step), runtimes from step 3 included.
+Never start a blocked path (no cloning, no install attempts).
 
-Then, for every requirement with more than one path, show a **paths table**:
-
-| Path | Result | Missing | How to get it |
-|---|---|---|---|
-| CodeArtifact | BLOCKER | MFA not set up | `mfa_guide` link |
-| Local build (local-lib) | BLOCKER | no access to fhf-react-components | `request` text |
-
-If every path is blocked, say so plainly: "Both paths were tested and neither works yet",
-list what is missing for each, recommend which one to request first, and stop that
-requirement there. Never start a blocked path (no cloning, no install attempts).
-
-Finally, list the BLOCKERs in the order they must be solved.
+**Tell the developer the result in plain words first** (see "How to talk to the
+developer" below), then show **one table** (item · status · found · next step), runtimes
+from step 3 included, as the details.
 
 ## 5. Resolve
 
@@ -162,15 +153,49 @@ First, **clean up the MFA session**: if any `mfa_login` was used, run its `mfa_l
 whether setup succeeded, failed or was stopped. Say it was removed, and that the next
 AWS step will need a new code. The app keeps running; it does not need AWS.
 
-End with:
+Then the final message, written as in "How to talk to the developer" below:
 
-1. **Running:** what and where (URL, port).
-2. **Changed:** everything changed on the machine or in the repo, each with its undo command.
-3. **Open items:** each path tested and why it is blocked, missing access and who to ask
-   (`request`, `mfa_guide`), warnings left.
-4. **Catalog updates:** every new error, wrong check, missing step or outdated fact you hit,
-   as a concrete diff to `catalog/<repo>/manifest.yaml`. Offer to apply it to the
+1. **Result** in one or two plain sentences: running (what and where), or blocked (what
+   was tried, what failed, what they must request).
+2. **What to do now:** the access requests, each with who to ask (`request`) or the link
+   (`mfa_guide`), fastest first. Say "after that, ask me again and I'll continue".
+3. **Changed:** everything changed on the machine or in the repo, each with its undo
+   command. Say "nothing was changed" when that is the case.
+4. **Details** (short): the status table, warnings left.
+5. **Catalog updates:** every new error, wrong check, missing step or outdated fact you
+   hit, as a concrete diff to `catalog/<repo>/manifest.yaml`. Offer to apply it to the
    fhf-dev-setup repo so the next developer benefits.
+
+## How to talk to the developer
+
+The developer may be new to the company and the stack. Every message, and the final one
+most of all, must read like a colleague explaining, not like a log:
+
+- Lead with the outcome. Use the first person for what you did ("I tried…", "I couldn't…")
+  and the second person for what they must do ("you need to ask for…").
+- Name things by their `label` (e.g. "the AWS package registry (CodeArtifact)"), not by
+  check ids or status codes. Keep commands, ids and tables for the details section.
+- One idea per sentence. No jargon the developer did not use first.
+- Write in the developer's language.
+
+When access is missing on every path, the start of the final message looks like this
+(translate it into the developer's language):
+
+> I couldn't set up **fhf-los-dashboard** yet: it needs a private package, and you don't
+> have access to either place it comes from.
+>
+> - I tried the **AWS package registry (CodeArtifact)**, but you don't have MFA set up
+>   on AWS yet.
+> - I also tried building it from the **fhf-react-components repository on GitHub**, but
+>   you don't have access to that repository.
+>
+> **What you need to do:** ask for one of these two accesses. GitHub is the faster one,
+> since it needs no AWS setup.
+> 1. GitHub: ask your lead for read access to treacyandcoventures/fhf-react-components.
+> 2. AWS: follow the MFA guide (link), and ask an AWS admin for CodeArtifact read access.
+>
+> As soon as you have one of them, ask me again and I'll pick up from here. Nothing was
+> changed on your machine.
 
 ---
 

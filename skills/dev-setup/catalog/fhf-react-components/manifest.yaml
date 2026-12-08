@@ -45,10 +45,12 @@ runtimes:
 
 tools:
   - id: git
+    label: Git
     check: git --version
     blocking: true
 
   - id: yarn
+    label: Yarn
     # Dummy vars: .yarnrc.yml makes ANY yarn command fail without them.
     check: FHF_COMPONENTS_CODEARTIFACT_URL=x FHF_COMPONENTS_CODEARTIFACT_TOKEN=x yarn --version
     blocking: true
@@ -56,6 +58,7 @@ tools:
     fix_safe: false
 
   - id: port-6006
+    label: port 6006 (must be free)
     check: '! lsof -nP -iTCP:6006 -sTCP:LISTEN -t'
     blocking: true
 
@@ -66,6 +69,7 @@ tools:
 
 access:
   - id: github
+    label: the fhf-react-components repository on GitHub
     for: Cloning the repo
     check: git ls-remote --heads https://github.com/treacyandcoventures/fhf-react-components.git master
     needs_mfa: false

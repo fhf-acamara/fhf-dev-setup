@@ -47,10 +47,12 @@ runtimes:
 
 tools:
   - id: git
+    label: Git
     check: git --version
     blocking: true
 
   - id: yarn
+    label: Yarn
     # Dummy vars: .yarnrc.yml makes ANY yarn command fail without them.
     check: FHF_COMPONENTS_CODEARTIFACT_URL=x FHF_COMPONENTS_CODEARTIFACT_TOKEN=x yarn --version
     blocking: true
@@ -59,6 +61,7 @@ tools:
     fix_safe: false
 
   - id: port-3000
+    label: port 3000 (must be free)
     check: '! lsof -nP -iTCP:3000 -sTCP:LISTEN -t'
     blocking: true
     why: Okta redirects back to http://localhost:3000, so the port cannot change.
@@ -68,6 +71,7 @@ tools:
 
 access:
   - id: github
+    label: the fhf-los-dashboard repository on GitHub
     for: Cloning this repo (and fhf-react-components for local-lib)
     check: git ls-remote --heads https://github.com/treacyandcoventures/fhf-los-dashboard.git dev
     needs_mfa: false
@@ -75,6 +79,7 @@ access:
     request: Ask your lead to add you to the treacyandcoventures GitHub org.
 
   - id: codeartifact
+    label: the AWS package registry (CodeArtifact)
     for: Installing the private package @fhf/fhf-react-components from AWS
     # Passes while the saved MFA session (profile fhf-mfa) is valid — in any terminal.
     check: >-
@@ -125,6 +130,7 @@ access:
       Note: the common 'codearton' helper exports CODEARTIFACT_AUTH_TOKEN, which yarn does NOT read.
 
   - id: okta-user
+    label: a login for the app (Okta)
     for: Logging in to the running app
     check: null                   # cannot be checked; the skill asks the developer
     blocking: true
@@ -135,6 +141,7 @@ access:
 
 config:
   - id: env
+    label: the .env file with the DEV settings
     file: .env
     template: .env.example
     check: test -f .env && grep -q '^VITE_OKTA_BASE_URL=https://' .env
@@ -161,6 +168,7 @@ alternatives:
     requires: Read access to github.com/treacyandcoventures/fhf-react-components. No AWS, no MFA.
     checks:                       # all must pass before this path is offered
       - id: github-react-components
+        label: the fhf-react-components repository on GitHub
         check: git ls-remote --heads https://github.com/treacyandcoventures/fhf-react-components.git master
         request: >-
           Ask your lead for read access to treacyandcoventures/fhf-react-components
