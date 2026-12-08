@@ -83,11 +83,22 @@ access:
     blocking: false
     alternative: local-lib        # no AWS needed at all
     request: AWS IAM user + MFA device + CodeArtifact read on domain dev-nlos (ask an AWS admin).
+    mfa_guide: https://firsthelpfinancial.atlassian.net/wiki/spaces/TE/pages/2746712166/Authenticate+with+AWS+Account+using+MFA+in+Local+Terminal
+    # Passes when the one-time setup from mfa_guide is done (mfa script, AWS keys, MFA device ARN).
+    has_mfa_setup: >-
+      command -v mfa >/dev/null && aws configure get aws_access_key_id >/dev/null &&
+      grep -qs AWS_MFA_DEVICE_ARN ~/.zshrc ~/.bashrc ~/.bash_aliases ~/.bash_profile ~/.zprofile
     howto: |
-      1. Start an MFA session (team 'mfa' script: source mfa <6-digit code>).
-      2. Export FHF_COMPONENTS_CODEARTIFACT_TOKEN (aws codeartifact get-authorization-token ...)
-         and FHF_COMPONENTS_CODEARTIFACT_URL (see .env.aws.example).
-      3. yarn install
+      The developer runs these in their OWN terminal (the MFA session only exists there),
+      from the repo root:
+        srcm <6-digit MFA code>             # alias for: source mfa <code>
+        export FHF_COMPONENTS_CODEARTIFACT_TOKEN=$(aws codeartifact get-authorization-token \
+          --domain dev-nlos --domain-owner 248429493463 --region us-east-1 \
+          --query authorizationToken --output text)
+        export FHF_COMPONENTS_CODEARTIFACT_URL=<npm endpoint of the dev-nlos repository>
+        yarn install
+      The URL is in .env.aws.example's format; get it from a teammate or with
+      'aws codeartifact get-repository-endpoint --format npm' in the same terminal.
       Note: the common 'codearton' helper exports CODEARTIFACT_AUTH_TOKEN, which yarn does NOT read.
 
   - id: okta-user
@@ -110,7 +121,7 @@ config:
     optional_keys: [VITE_DATADOG_*, VITE_ENVIRONMENT, VITE_GENIE_API_BASE]
     sources:
       - 'Confluence: "LOS application environment variables" (space LO, page 2777481250)'
-      - AWS Secrets Manager — what CI uses (buildspec.yml SECRET_ID); needs AWS + MFA
+      - AWS Secrets Manager — what CI uses (buildspec.yml SECRET_ID); needs AWS + MFA (see access → codeartifact → mfa_guide)
       - A teammate's DEV .env
     open_issue: >
       A new developer cannot get these values on their own today: Secrets Manager needs
@@ -125,6 +136,12 @@ alternatives:
   local-lib:
     replaces: codeartifact
     requires: Read access to github.com/treacyandcoventures/fhf-react-components. No AWS, no MFA.
+    checks:                       # all must pass before this path is offered
+      - id: github-react-components
+        check: git ls-remote --heads https://github.com/treacyandcoventures/fhf-react-components.git master
+        request: >-
+          Ask your lead for read access to treacyandcoventures/fhf-react-components
+          (same GitHub org as this repo).
     steps:
       - use-local-lib.sh <repo-dir>          # clones the lib next to the repo if missing, ~25s
     undo: use-local-lib.sh <repo-dir> --undo
@@ -164,12 +181,14 @@ known_errors:
     fix:   Export the two vars (real values for CodeArtifact, any dummy value for local-lib).
 
   - match: "is not authorized to perform: codeartifact:GetAuthorizationToken"
-    cause: No active MFA session (Custom_MFA_Policy explicit deny).
-    fix:   Start an MFA session, or use the local-lib alternative.
+    cause: No active MFA session in this terminal (Custom_MFA_Policy explicit deny).
+    fix:   >-
+      The developer runs 'srcm <code>' and the AWS commands in their own terminal (see
+      access → codeartifact → howto); no MFA set up → send mfa_guide. Or use local-lib.
 
   - match: NoCredentials
     cause: No AWS CLI credentials configured on this machine.
-    fix:   Configure an IAM user (aws configure) + MFA, or use the local-lib alternative.
+    fix:   Follow mfa_guide (access key, aws configure, MFA device), or use the local-lib alternative.
 
   - match: This package doesn't seem to be present in your lockfile
     cause: Yarn is in immutable mode (CI=true or YARN_ENABLE_IMMUTABLE_INSTALLS).

@@ -14,6 +14,10 @@ cmd="$2"
 timeout="${3:-30}"
 activate="${SETUP_ACTIVATE:-true}"
 
+# git prompts on /dev/tty (not stdin) for credentials when a repo is not accessible:
+# make it fail at once instead, so "no access" reads as FAIL, not as a timeout.
+export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
+
 # perl's alarm gives a timeout without GNU coreutils (macOS has no `timeout`).
 out=$(SETUP_ACTIVATE="$activate" perl -e 'alarm shift; exec @ARGV' "$timeout" \
       bash -c 'eval "$SETUP_ACTIVATE" >/dev/null 2>&1 || { echo "runtime activation failed"; exit 97; }; '"$cmd" \

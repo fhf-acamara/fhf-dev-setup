@@ -91,11 +91,13 @@ Optional top-level `activate: [<command>]` adds repo-level activation after the 
 | `id` | Short name (`github`, `codeartifact`). |
 | `for` | What needs this access. |
 | `check` | Passes if the developer has it, or `null`. |
-| `needs_mfa` | `true` = only works inside an MFA session. |
+| `needs_mfa` | `true` = only works inside an MFA session, which the developer opens in their own terminal. |
+| `mfa_guide` | Required when `needs_mfa`. Link to the one-time MFA setup guide. |
+| `has_mfa_setup` | Required when `needs_mfa`. Passes if that one-time setup is done. |
 | `blocking` | `true` = the app cannot run without it. |
 | `alternative` | Optional. Key in `alternatives` that avoids this access. |
 | `request` | Who to ask, and how. |
-| `howto` | Optional. How to use it once granted. |
+| `howto` | Optional. How to use it once granted. With `needs_mfa`: the exact commands the developer runs in one terminal, MFA first. |
 
 ### `config[]`
 
@@ -115,7 +117,8 @@ Optional top-level `activate: [<command>]` adds repo-level activation after the 
 | Field | Meaning |
 |---|---|
 | `replaces` | The access `id` it avoids. |
-| `requires` | What the developer needs instead. |
+| `requires` | What the developer needs instead, in words. |
+| `checks[]` | Commands that prove `requires` is met: `id`, `check`, `request`. Run during diagnosis; any failure blocks this path. |
 | `steps` | Commands to run; scripts are relative to this catalog folder. |
 | `undo` | Command that reverts it. |
 | `caveats` | What to know before choosing it. |

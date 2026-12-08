@@ -32,6 +32,8 @@ Hard rules, at every step:
 - Never type passwords, MFA codes, tokens or secrets. MFA, SSO and app logins are done by
   the developer.
 - Never print secret values.
+- Never write scripts or wrappers for MFA or credentials, and never create helper scripts
+  the manifest does not list. Use the manifest's commands, or give them to the developer.
 - Never commit, push, or change branches as part of setup.
 
 ---
@@ -84,18 +86,40 @@ Run each `tools`, `access` and `config` check from the repo root:
 SETUP_ACTIVATE='<chain>' scripts/check.sh <id> '<check>' [timeout-seconds]
 ```
 
+**Test every path, not just the first one.** When an access has an `alternative`, both
+are ways to the same goal (e.g. the private package from CodeArtifact, or built from a
+local clone). Check all of them now, before recommending anything:
+- **The access path.** With `needs_mfa: true`, its `check` can never pass in your shell
+  (the MFA session lives only in the developer's terminal). Run `has_mfa_setup` instead:
+  passes → status MFA; fails → BLOCKER "MFA not set up".
+- **Each alternative's path.** Run every entry in its `checks` (for example, read access
+  to the repo it clones). All pass → ALT. Any fails → BLOCKER, with that check's `request`.
+
 Classify each result:
 
 | Status | Meaning |
 |---|---|
 | OK | check passed |
 | WARN | failed, but `blocking: false` and nothing depends on it |
-| ALT | failed, but an `alternative` can replace it (name it and what it needs) |
+| ALT | failed, but an `alternative` whose `checks` all pass can replace it |
+| MFA | works once the developer types their MFA code in their own terminal |
 | BLOCKER | failed and `blocking: true`: the app cannot run until it is fixed |
 | MANUAL | `check: null`: ask the developer |
 
 Show **one table** (item · status · found · next step), runtimes from step 3 included.
-Then list the BLOCKERs in the order they must be solved.
+
+Then, for every requirement with more than one path, show a **paths table**:
+
+| Path | Result | Missing | How to get it |
+|---|---|---|---|
+| CodeArtifact | BLOCKER | MFA not set up | `mfa_guide` link |
+| Local build (local-lib) | BLOCKER | no access to fhf-react-components | `request` text |
+
+If every path is blocked, say so plainly: "Both paths were tested and neither works yet",
+list what is missing for each, recommend which one to request first, and stop that
+requirement there. Never start a blocked path (no cloning, no install attempts).
+
+Finally, list the BLOCKERs in the order they must be solved.
 
 ## 5. Resolve
 
@@ -103,9 +127,18 @@ Go through the BLOCKERs and ALTs in manifest order:
 
 - **`fix` with `fix_safe: true`** → run it, then re-run the check.
 - **Any other fix** → show the exact command, say why, and let the developer run it.
-- **Access with an `alternative`** → explain both paths (ask for the access via `request`,
-  or use the alternative and what it needs) and recommend the faster one. Run the
-  alternative's `steps` only after the developer agrees.
+- **Access with an `alternative`** → using the paths table from step 4, recommend the
+  faster path that is not blocked. Run the alternative's `steps` only after the developer
+  agrees. If all paths are blocked, there is nothing to run: hand over the requests.
+- **Access with `needs_mfa: true`** (when the developer chooses that path) → the MFA code
+  is always typed by the developer, in their own terminal; never ask for it in chat.
+  1. Run `has_mfa_setup`. If it fails, send the `mfa_guide` link for the one-time setup
+     (or offer the alternative) and wait.
+  2. Give the developer the exact `howto` commands to run in **one** terminal: the MFA
+     command first, then every command that needs AWS. The session exists only in that
+     terminal, so your own shell will not see it.
+  3. When they say it is done, confirm through the result (e.g. dependencies installed),
+     not by re-running the AWS check in your shell.
 - **Config with secrets** (`config[].sources`) → never invent, print or copy values. Say
   where to get them and which keys are missing (names only).
 - **A command fails** → first match its output against `known_errors` (this manifest and
@@ -126,7 +159,8 @@ End with:
 
 1. **Running:** what and where (URL, port).
 2. **Changed:** everything changed on the machine or in the repo, each with its undo command.
-3. **Open items:** missing access and who to ask (`request`), warnings left.
+3. **Open items:** each path tested and why it is blocked, missing access and who to ask
+   (`request`, `mfa_guide`), warnings left.
 4. **Catalog updates:** every new error, wrong check, missing step or outdated fact you hit,
    as a concrete diff to `catalog/<repo>/manifest.yaml`. Offer to apply it to the
    fhf-dev-setup repo so the next developer benefits.
