@@ -1,13 +1,14 @@
 ---
 name: dev-setup
-description: Setup assistant for FHF repositories. Use when a developer asks to run, set up, install, clone or get started with a project (e.g. "quero rodar o fhf-los-dashboard", "run the LOS front-end", "set up my environment for X"), or when their local environment for one of these projects is broken. Handles the whole path — finding the repo, cloning it if needed, checking tools, access and config, fixing or explaining every failure, starting the app and verifying it.
+description: Setup assistant for FHF repositories. Use when a developer asks to run, set up, install, clone or get started with a project (e.g. "I want to run fhf-los-dashboard", "run the LOS front-end", "set up my environment for X"), in any language, or when their local environment for one of these projects is broken. Handles the whole path — finding the repo, cloning it if needed, checking tools, access and config, fixing or explaining every failure, starting the app and verifying it.
 ---
 
 # dev-setup — get any FHF repo running
 
 The developer may have never run the project and may not have it cloned.
 
-- Talk in the developer's language.
+- Talk in the developer's language, but write everything that goes into this repo
+  (manifests, scripts, docs, catalog updates) in English.
 - Be concrete: every problem ends as "fixed", or with the exact command, person or link
   they need.
 

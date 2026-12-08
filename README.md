@@ -2,7 +2,7 @@
 
 Setup assistant for FHF repositories, as a Claude Code plugin (POC).
 
-A developer opens Claude Code anywhere and says *"quero rodar o fhf-los-dashboard"*.
+A developer opens Claude Code anywhere and says *"I want to run fhf-los-dashboard"*.
 The `dev-setup` skill finds the repo in the catalog, clones it if needed, checks tools,
 access and config, fixes what is safe and explains the rest, starts the app and verifies it.
 
