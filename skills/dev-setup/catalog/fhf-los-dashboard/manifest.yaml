@@ -88,7 +88,10 @@ access:
     needs_mfa: true               # Custom_MFA_Policy denies it without an MFA session
     blocking: false
     alternative: local-lib        # no AWS needed at all
-    request: AWS IAM user + MFA device + CodeArtifact read on domain dev-nlos (ask an AWS admin).
+    request: >-
+      Open a GEARS ticket requesting read access to fhf-react-components
+      (@fhf/fhf-react-components, CodeArtifact domain dev-nlos, account 248429493463,
+      us-east-1) for your AWS IAM user. Needs an AWS IAM user with an MFA device first.
     mfa_guide: https://firsthelpfinancial.atlassian.net/wiki/spaces/TE/pages/2746712166/Authenticate+with+AWS+Account+using+MFA+in+Local+Terminal
     # One-time setup done: AWS CLI, long-term access keys (default profile), an MFA device.
     # Works without MFA. The team's 'mfa' script and AWS_MFA_DEVICE_ARN are NOT needed.
@@ -118,7 +121,18 @@ access:
       && ! aws configure list-profiles | grep -qx fhf-mfa
       && echo "MFA session removed (profile fhf-mfa)"
     howto: |
-      After mfa_login, the skill runs the install itself (no secrets printed):
+      Preferred: the developer runs ONE command from the fhf-dev-setup folder, in their own
+      terminal, with a fresh code (never in chat):
+        make mfa <MFA_CODE>
+      It logs in with MFA, runs yarn install in <workspace>/fhf-los-dashboard with a
+      CodeArtifact token, and always logs out. Options: REPO_DIR=..., CA_REPO=...
+      Success prints "installed @fhf/fhf-react-components <version>". On failure make's last
+      line is "make: *** [mfa] Error N": 2 usage, or several repositories (rerun with
+      CA_REPO); 3 no access (forbidden or not found, also prints "NO ACCESS") -> ask the
+      developer to open a GEARS ticket, text in `request`, and offer local-lib;
+      4 wrong or expired MFA code -> fresh code.
+      After exit 0, confirm the package is in node_modules; the session is already gone.
+      Manual way, after mfa_login, the skill runs the install itself (no secrets printed):
         FHF_COMPONENTS_CODEARTIFACT_TOKEN=$(aws codeartifact get-authorization-token --profile fhf-mfa \
           --domain dev-nlos --domain-owner 248429493463 --region us-east-1 \
           --query authorizationToken --output text) \
@@ -216,6 +230,15 @@ known_errors:
     fix:   >-
       The developer runs access → codeartifact → mfa_login once with a fresh code;
       no MFA set up → send mfa_guide. Or use local-lib.
+
+  - match: NO ACCESS to @fhf/fhf-react-components in CodeArtifact
+    cause: >-
+      'make mfa' got forbidden or not found from CodeArtifact: this IAM user has no read
+      access to the package (the MFA session itself worked).
+    fix: >-
+      Ask the developer to open a GEARS ticket requesting read access to
+      fhf-react-components (details printed by make and in access → codeartifact → request).
+      Meanwhile offer the local-lib alternative if its checks pass.
 
   - match: "ExpiredToken"
     cause: The saved MFA session (profile fhf-mfa) expired (length set in mfa_login).
