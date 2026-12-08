@@ -1,0 +1,11 @@
+{
+  "name": "fhf-dev-setup",
+  "owner": { "name": "FHF Engineering" },
+  "plugins": [
+    {
+      "name": "fhf-dev-setup",
+      "source": "./",
+      "description": "Setup assistant for FHF repositories (POC)."
+    }
+  ]
+}

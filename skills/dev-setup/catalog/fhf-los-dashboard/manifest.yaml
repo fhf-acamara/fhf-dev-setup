@@ -1,0 +1,188 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+#  fhf-los-dashboard — what it takes to run this repo
+#  Read by the dev-setup skill. Field reference: ../SCHEMA.md
+#
+#  Every `check` / command runs in bash from the repo root. Exit 0 = OK.
+# ═══════════════════════════════════════════════════════════════════════════════
+
+name: fhf-los-dashboard
+aliases: [los dashboard, los front, los fe, los web, fhf-los, spark]
+summary: >
+  LOS web front-end (Vite + React + TS, yarn 4). Runs on http://localhost:3000
+  against the shared DEV APIs (REST, API Gateway, AppSync, Okta preview).
+  No local back-end is needed.
+last_verified: 2026-12-08   # Node 20, local lib 1.14.18, no AWS credentials
+
+repo:
+  url: https://github.com/treacyandcoventures/fhf-los-dashboard.git
+  default_branch: dev
+
+related:
+  - name: fhf-react-components
+    why: Source of @fhf/fhf-react-components; built locally by the local-lib alternative.
+
+
+# ── Stack ─────────────────────────────────────────────────────────────────────
+
+runtimes:
+  - name: node
+    version: "20"
+    blocking: false
+    why: CI and README use Node 20. Node 26 also installed, built, tested and ran (2026-12-08).
+    source: buildspec.yml (runtime-versions.nodejs), README
+    verify: node -v
+    managers:                     # the first one whose `present` passes is used
+      - id: nvm
+        present:      '[ -s "$HOME/.nvm/nvm.sh" ]'
+        installed:    . "$HOME/.nvm/nvm.sh" && nvm ls 20 >/dev/null 2>&1 && nvm which 20
+        install:      . "$HOME/.nvm/nvm.sh" && nvm install 20
+        install_safe: true
+        activate:     export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh" >/dev/null && nvm use 20 >/dev/null
+      - id: system
+        present:      command -v node
+        installed:    node -v | grep -q "^v20\."
+        install:      brew install node@20          # or install nvm: https://github.com/nvm-sh/nvm
+        install_safe: false
+        activate:     "true"
+
+tools:
+  - id: git
+    check: git --version
+    blocking: true
+
+  - id: yarn
+    # Dummy vars: .yarnrc.yml makes ANY yarn command fail without them.
+    check: FHF_COMPONENTS_CODEARTIFACT_URL=x FHF_COMPONENTS_CODEARTIFACT_TOKEN=x yarn --version
+    blocking: true
+    why: The repo pins yarn 4.1.0 in .yarn/releases; any global yarn or corepack launches it.
+    fix: corepack enable
+    fix_safe: false
+
+  - id: port-3000
+    check: '! lsof -nP -iTCP:3000 -sTCP:LISTEN -t'
+    blocking: true
+    why: Okta redirects back to http://localhost:3000, so the port cannot change.
+
+
+# ── Access ────────────────────────────────────────────────────────────────────
+
+access:
+  - id: github
+    for: Cloning this repo (and fhf-react-components for local-lib)
+    check: git ls-remote --heads https://github.com/treacyandcoventures/fhf-los-dashboard.git dev
+    needs_mfa: false
+    blocking: true
+    request: Ask your lead to add you to the treacyandcoventures GitHub org.
+
+  - id: codeartifact
+    for: Installing the private package @fhf/fhf-react-components from AWS
+    check: >-
+      aws codeartifact get-authorization-token --domain dev-nlos --domain-owner 248429493463
+      --region us-east-1 --query expiration --output text
+    needs_mfa: true               # Custom_MFA_Policy denies it without an MFA session
+    blocking: false
+    alternative: local-lib        # no AWS needed at all
+    request: AWS IAM user + MFA device + CodeArtifact read on domain dev-nlos (ask an AWS admin).
+    howto: |
+      1. Start an MFA session (team 'mfa' script: source mfa <6-digit code>).
+      2. Export FHF_COMPONENTS_CODEARTIFACT_TOKEN (aws codeartifact get-authorization-token ...)
+         and FHF_COMPONENTS_CODEARTIFACT_URL (see .env.aws.example).
+      3. yarn install
+      Note: the common 'codearton' helper exports CODEARTIFACT_AUTH_TOKEN, which yarn does NOT read.
+
+  - id: okta-user
+    for: Logging in to the running app
+    check: null                   # cannot be checked; the skill asks the developer
+    blocking: true
+    request: Ask for a user in the Okta preview tenant (firsthelpfinancial.oktapreview.com) with LOS roles.
+
+
+# ── Config ────────────────────────────────────────────────────────────────────
+
+config:
+  - id: env
+    file: .env
+    template: .env.example
+    check: test -f .env && grep -q '^VITE_OKTA_BASE_URL=https://' .env
+    blocking: true
+    required_keys_cmd: |-
+      grep -rhoE 'import\.meta\.env\.VITE_[A-Z_]+' src | sed 's/import.meta.env.//' | sort -u
+    optional_keys: [VITE_DATADOG_*, VITE_ENVIRONMENT, VITE_GENIE_API_BASE]
+    sources:
+      - 'Confluence: "LOS application environment variables" (space LO, page 2777481250)'
+      - AWS Secrets Manager — what CI uses (buildspec.yml SECRET_ID); needs AWS + MFA
+      - A teammate's DEV .env
+    open_issue: >
+      A new developer cannot get these values on their own today: Secrets Manager needs
+      AWS + MFA and the Confluence page needs access. .env.example also lacks
+      VITE_APPSYNC_HOST, VITE_APPSYNC_REALTIME_URL, VITE_PARTNERS_API_GATEWAY_BASE and the
+      two VITE_DATADOG_*_SAMPLE_RATE keys.
+
+
+# ── Ways around missing access ────────────────────────────────────────────────
+
+alternatives:
+  local-lib:
+    replaces: codeartifact
+    requires: Read access to github.com/treacyandcoventures/fhf-react-components. No AWS, no MFA.
+    steps:
+      - use-local-lib.sh <repo-dir>          # clones the lib next to the repo if missing, ~25s
+    undo: use-local-lib.sh <repo-dir> --undo
+    caveats:
+      - The lib version must equal the one locked in yarn.lock; an older lib fails tsc
+        (VirtualTable columnFilters props only exist from 1.14.18). The script checks this.
+      - package.json and yarn.lock become modified. Never commit them.
+      - Every later yarn command in this repo needs the two FHF_COMPONENTS_CODEARTIFACT_*
+        vars set (dummy values are fine) — see run.env.
+
+
+# ── Install and run ───────────────────────────────────────────────────────────
+
+install:
+  default: yarn install
+  with_alternative: local-lib
+
+run:
+  env:                            # dummy values; real ones only when using CodeArtifact
+    FHF_COMPONENTS_CODEARTIFACT_URL: https://unused.invalid/
+    FHF_COMPONENTS_CODEARTIFACT_TOKEN: unused
+  start: yarn dev --strictPort
+  ready: http://localhost:3000
+  verify:
+    - Open http://localhost:3000 — expect a redirect to the firsthelpfinancial.oktapreview.com sign-in.
+    - The developer signs in; expect the LOS dashboard to load without console errors.
+  optional_checks:
+    - yarn build                  # tsc + vite build, ~40s
+    - yarn test:no-watch          # ~3400 tests; needs a real .env
+
+
+# ── Known errors (match → cause → fix) ────────────────────────────────────────
+
+known_errors:
+  - match: Environment variable not found (FHF_COMPONENTS_CODEARTIFACT
+    cause: .yarnrc.yml interpolates the CodeArtifact vars on every yarn command.
+    fix:   Export the two vars (real values for CodeArtifact, any dummy value for local-lib).
+
+  - match: "is not authorized to perform: codeartifact:GetAuthorizationToken"
+    cause: No active MFA session (Custom_MFA_Policy explicit deny).
+    fix:   Start an MFA session, or use the local-lib alternative.
+
+  - match: NoCredentials
+    cause: No AWS CLI credentials configured on this machine.
+    fix:   Configure an IAM user (aws configure) + MFA, or use the local-lib alternative.
+
+  - match: This package doesn't seem to be present in your lockfile
+    cause: Yarn is in immutable mode (CI=true or YARN_ENABLE_IMMUTABLE_INSTALLS).
+    fix:   YARN_ENABLE_IMMUTABLE_INSTALLS=false yarn install
+
+  - match: Property 'columnFilters' does not exist on type 'VirtualTableProps
+    cause: The local fhf-react-components is older than the version in yarn.lock.
+    fix:   Update the lib clone to the locked version and re-run use-local-lib.sh.
+
+  - match: "AuthSdkError: Issuer must be a valid URL"
+    cause: .env is missing or still has the .env.example placeholders (VITE_OKTA_BASE_URL).
+    fix:   Fill .env with real DEV values (see config → env → sources).
+
+  - match: canvas@npm:.* couldn't be built successfully
+    cause: The optional native build of 'canvas' fails on this Node/OS.
+    fix:   Harmless — install, build, tests and dev server still work.

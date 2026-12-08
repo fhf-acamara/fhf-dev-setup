@@ -1,0 +1,109 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+#  fhf-react-components — what it takes to run this repo
+#  Read by the dev-setup skill. Field reference: ../SCHEMA.md
+#
+#  Every `check` / command runs in bash from the repo root. Exit 0 = OK.
+# ═══════════════════════════════════════════════════════════════════════════════
+
+name: fhf-react-components
+aliases: [react components, fhf components, component library, design system, storybook]
+summary: >
+  Shared React component library, published as @fhf/fhf-react-components (AWS CodeArtifact).
+  Developers usually need it only as a local build for fhf-los-dashboard (local-lib
+  alternative). Running it on its own means Storybook on http://localhost:6006.
+last_verified: 2026-12-08   # build + pack on Node 20 and 26, no AWS credentials
+
+repo:
+  url: https://github.com/treacyandcoventures/fhf-react-components.git
+  default_branch: master
+
+related: []
+
+
+# ── Stack ─────────────────────────────────────────────────────────────────────
+
+runtimes:
+  - name: node
+    version: "20"
+    blocking: false
+    why: Built fine on Node 20 and 26.
+    source: buildspec.yml / same as fhf-los-dashboard
+    verify: node -v
+    managers:                     # the first one whose `present` passes is used
+      - id: nvm
+        present:      '[ -s "$HOME/.nvm/nvm.sh" ]'
+        installed:    . "$HOME/.nvm/nvm.sh" && nvm ls 20 >/dev/null 2>&1 && nvm which 20
+        install:      . "$HOME/.nvm/nvm.sh" && nvm install 20
+        install_safe: true
+        activate:     export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh" >/dev/null && nvm use 20 >/dev/null
+      - id: system
+        present:      command -v node
+        installed:    node -v | grep -q "^v20\."
+        install:      brew install node@20
+        install_safe: false
+        activate:     "true"
+
+tools:
+  - id: git
+    check: git --version
+    blocking: true
+
+  - id: yarn
+    # Dummy vars: .yarnrc.yml makes ANY yarn command fail without them.
+    check: FHF_COMPONENTS_CODEARTIFACT_URL=x FHF_COMPONENTS_CODEARTIFACT_TOKEN=x yarn --version
+    blocking: true
+    fix: corepack enable
+    fix_safe: false
+
+  - id: port-6006
+    check: '! lsof -nP -iTCP:6006 -sTCP:LISTEN -t'
+    blocking: true
+
+
+# ── Access ────────────────────────────────────────────────────────────────────
+# No private dependencies: installing and building need no AWS access.
+# Only publishing to CodeArtifact does (CI).
+
+access:
+  - id: github
+    for: Cloning the repo
+    check: git ls-remote --heads https://github.com/treacyandcoventures/fhf-react-components.git master
+    needs_mfa: false
+    blocking: true
+    request: Ask your lead to add you to the treacyandcoventures GitHub org.
+
+
+# ── Config / alternatives ─────────────────────────────────────────────────────
+
+config: []
+alternatives: {}
+
+
+# ── Install and run ───────────────────────────────────────────────────────────
+
+install:
+  default: yarn install
+
+run:
+  env:                            # dummy values; the registry is never contacted
+    FHF_COMPONENTS_CODEARTIFACT_URL: https://unused.invalid/
+    FHF_COMPONENTS_CODEARTIFACT_TOKEN: unused
+  start: yarn storybook
+  ready: http://localhost:6006
+  verify:
+    - Open http://localhost:6006 — expect Storybook with the component list.
+  optional_checks:
+    - yarn build                  # produces dist/ (what the dashboard consumes)
+    - yarn test:no-watch
+
+
+# ── Known errors (match → cause → fix) ────────────────────────────────────────
+
+known_errors:
+  - match: Environment variable not found (FHF_COMPONENTS_CODEARTIFACT_URL)
+    cause: >
+      .yarnrc.yml has a typo: npmRegistryServer is '${FHF_COMPONENTS_CODEARTIFACT_URL}-fallbackurl'
+      (fallback outside the braces), so the var is required even though the others have fallbacks.
+    fix: >
+      Export both FHF_COMPONENTS_CODEARTIFACT_* vars (dummy values are fine).
+      Repo fix: use '${FHF_COMPONENTS_CODEARTIFACT_URL:-fallbackurl}'.

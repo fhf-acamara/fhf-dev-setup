@@ -1,0 +1,6 @@
+{
+  "name": "fhf-dev-setup",
+  "version": "0.1.0",
+  "description": "Setup assistant: ask Claude to run any FHF repo and it clones, checks, fixes or explains, and starts it.",
+  "skills": "./skills"
+}
