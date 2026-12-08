@@ -76,29 +76,52 @@ access:
 
   - id: codeartifact
     for: Installing the private package @fhf/fhf-react-components from AWS
+    # Passes while the saved MFA session (profile fhf-mfa) is valid — in any terminal.
     check: >-
-      aws codeartifact get-authorization-token --domain dev-nlos --domain-owner 248429493463
-      --region us-east-1 --query expiration --output text
+      aws codeartifact get-authorization-token --profile fhf-mfa --domain dev-nlos
+      --domain-owner 248429493463 --region us-east-1 --query expiration --output text
     needs_mfa: true               # Custom_MFA_Policy denies it without an MFA session
     blocking: false
     alternative: local-lib        # no AWS needed at all
     request: AWS IAM user + MFA device + CodeArtifact read on domain dev-nlos (ask an AWS admin).
     mfa_guide: https://firsthelpfinancial.atlassian.net/wiki/spaces/TE/pages/2746712166/Authenticate+with+AWS+Account+using+MFA+in+Local+Terminal
-    # Passes when the one-time setup from mfa_guide is done (mfa script, AWS keys, MFA device ARN).
+    # One-time setup done: AWS CLI, long-term access keys (default profile), an MFA device.
+    # Works without MFA. The team's 'mfa' script and AWS_MFA_DEVICE_ARN are NOT needed.
     has_mfa_setup: >-
-      command -v mfa >/dev/null && aws configure get aws_access_key_id >/dev/null &&
-      grep -qs AWS_MFA_DEVICE_ARN ~/.zshrc ~/.bashrc ~/.bash_aliases ~/.bash_profile ~/.zprofile
+      aws configure get aws_access_key_id --profile default >/dev/null &&
+      aws iam list-mfa-devices --profile default --query 'MFADevices[0].SerialNumber'
+      --output text | grep -q '^arn:'
+    # The developer runs this ONCE, in any terminal, replacing <MFA_CODE>. It saves a
+    # temporary session to the AWS profile fhf-mfa, so every terminal (and Claude) can use it.
+    # Session length = --duration-seconds (43200 = 12h; AWS allows 900 to 129600).
+    mfa_login: >-
+      aws sts get-session-token --profile default --duration-seconds 43200
+      --serial-number "$(aws iam list-mfa-devices --profile default --query 'MFADevices[0].SerialNumber' --output text)"
+      --token-code <MFA_CODE>
+      --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken,Expiration]' --output text
+      | { read -r k s t e &&
+      aws configure set aws_access_key_id "$k" --profile fhf-mfa &&
+      aws configure set aws_secret_access_key "$s" --profile fhf-mfa &&
+      aws configure set aws_session_token "$t" --profile fhf-mfa &&
+      aws configure set region us-east-1 --profile fhf-mfa &&
+      echo "MFA session saved to AWS profile fhf-mfa, valid until $e"; }
+    # Removes the saved session (only the fhf-mfa profile; everything else in ~/.aws stays).
+    # The skill runs it at the end of setup. Safe to run twice.
+    mfa_logout: >-
+      perl -0pi -e 's/^\[(profile )?fhf-mfa\][^\[]*//mg'
+      "${AWS_SHARED_CREDENTIALS_FILE:-$HOME/.aws/credentials}" "${AWS_CONFIG_FILE:-$HOME/.aws/config}"
+      && ! aws configure list-profiles | grep -qx fhf-mfa
+      && echo "MFA session removed (profile fhf-mfa)"
     howto: |
-      The developer runs these in their OWN terminal (the MFA session only exists there),
-      from the repo root:
-        srcm <6-digit MFA code>             # alias for: source mfa <code>
-        export FHF_COMPONENTS_CODEARTIFACT_TOKEN=$(aws codeartifact get-authorization-token \
+      After mfa_login, the skill runs the install itself (no secrets printed):
+        FHF_COMPONENTS_CODEARTIFACT_TOKEN=$(aws codeartifact get-authorization-token --profile fhf-mfa \
           --domain dev-nlos --domain-owner 248429493463 --region us-east-1 \
-          --query authorizationToken --output text)
-        export FHF_COMPONENTS_CODEARTIFACT_URL=<npm endpoint of the dev-nlos repository>
+          --query authorizationToken --output text) \
+        FHF_COMPONENTS_CODEARTIFACT_URL=<npm endpoint of the dev-nlos repository> \
         yarn install
-      The URL is in .env.aws.example's format; get it from a teammate or with
-      'aws codeartifact get-repository-endpoint --format npm' in the same terminal.
+      The URL follows .env.aws.example; find it with
+      'aws codeartifact list-repositories-in-domain --profile fhf-mfa --domain dev-nlos' and
+      'aws codeartifact get-repository-endpoint --profile fhf-mfa --format npm ...'.
       Note: the common 'codearton' helper exports CODEARTIFACT_AUTH_TOKEN, which yarn does NOT read.
 
   - id: okta-user
@@ -181,10 +204,14 @@ known_errors:
     fix:   Export the two vars (real values for CodeArtifact, any dummy value for local-lib).
 
   - match: "is not authorized to perform: codeartifact:GetAuthorizationToken"
-    cause: No active MFA session in this terminal (Custom_MFA_Policy explicit deny).
+    cause: No valid MFA session (profile fhf-mfa missing, removed or expired; Custom_MFA_Policy explicit deny).
     fix:   >-
-      The developer runs 'srcm <code>' and the AWS commands in their own terminal (see
-      access → codeartifact → howto); no MFA set up → send mfa_guide. Or use local-lib.
+      The developer runs access → codeartifact → mfa_login once with a fresh code;
+      no MFA set up → send mfa_guide. Or use local-lib.
+
+  - match: "ExpiredToken"
+    cause: The saved MFA session (profile fhf-mfa) expired (length set in mfa_login).
+    fix:   The developer runs mfa_login again with a fresh code.
 
   - match: NoCredentials
     cause: No AWS CLI credentials configured on this machine.

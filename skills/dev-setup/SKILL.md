@@ -89,9 +89,10 @@ SETUP_ACTIVATE='<chain>' scripts/check.sh <id> '<check>' [timeout-seconds]
 **Test every path, not just the first one.** When an access has an `alternative`, both
 are ways to the same goal (e.g. the private package from CodeArtifact, or built from a
 local clone). Check all of them now, before recommending anything:
-- **The access path.** With `needs_mfa: true`, its `check` can never pass in your shell
-  (the MFA session lives only in the developer's terminal). Run `has_mfa_setup` instead:
-  passes → status MFA; fails → BLOCKER "MFA not set up".
+- **The access path.** With `needs_mfa: true`, run its `check` first: it uses the saved
+  MFA session, so it passes in any terminal while the session is valid → OK. If it fails,
+  run `has_mfa_setup`: passes → status MFA (the developer needs to run `mfa_login`);
+  fails → BLOCKER "MFA not set up".
 - **Each alternative's path.** Run every entry in its `checks` (for example, read access
   to the repo it clones). All pass → ALT. Any fails → BLOCKER, with that check's `request`.
 
@@ -132,13 +133,15 @@ Go through the BLOCKERs and ALTs in manifest order:
   agrees. If all paths are blocked, there is nothing to run: hand over the requests.
 - **Access with `needs_mfa: true`** (when the developer chooses that path) → the MFA code
   is always typed by the developer, in their own terminal; never ask for it in chat.
-  1. Run `has_mfa_setup`. If it fails, send the `mfa_guide` link for the one-time setup
-     (or offer the alternative) and wait.
-  2. Give the developer the exact `howto` commands to run in **one** terminal: the MFA
-     command first, then every command that needs AWS. The session exists only in that
-     terminal, so your own shell will not see it.
-  3. When they say it is done, confirm through the result (e.g. dependencies installed),
-     not by re-running the AWS check in your shell.
+  1. If `has_mfa_setup` fails, send the `mfa_guide` link for the one-time setup (or offer
+     the alternative) and wait.
+  2. Give the developer the `mfa_login` command, exactly as in the manifest, to run once in
+     any terminal with their code in place of `<MFA_CODE>`. It saves a temporary session to
+     an AWS profile that every terminal, and your own shell, can use. Don't use scripts
+     that keep the session only in one terminal (like `source mfa`).
+  3. When they say it is done, re-run the access `check`, then continue with `howto`
+     yourself. When the session expires, ask for `mfa_login` again.
+  4. As soon as nothing left needs AWS, run `mfa_logout` (see step 7).
 - **Config with secrets** (`config[].sources`) → never invent, print or copy values. Say
   where to get them and which keys are missing (names only).
 - **A command fails** → first match its output against `known_errors` (this manifest and
@@ -154,6 +157,10 @@ Go through the BLOCKERs and ALTs in manifest order:
 4. Offer `run.optional_checks` (build, tests).
 
 ## 7. Report and learn
+
+First, **clean up the MFA session**: if any `mfa_login` was used, run its `mfa_logout`,
+whether setup succeeded, failed or was stopped. Say it was removed, and that the next
+AWS step will need a new code. The app keeps running; it does not need AWS.
 
 End with:
 
