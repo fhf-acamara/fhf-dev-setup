@@ -29,8 +29,10 @@ scripts. Paths below are relative to this skill's folder.
 | 7 | Report and learn | summary, undo commands, catalog updates |
 
 Hard rules, at every step:
-- Never type passwords, MFA codes, tokens or secrets. MFA, SSO and app logins are done by
-  the developer.
+- Never type passwords, tokens or secrets. SSO and app logins are done by the developer.
+- MFA codes are the one exception: ask the developer for a fresh 6-digit code in chat and
+  run the manifest's MFA command with it at once (codes expire in ~30s and are single-use).
+  Use it only in that one command; never save, echo or reuse it.
 - Never print secret values.
 - Never write scripts or wrappers for MFA or credentials, and never create helper scripts
   the manifest does not list. Use the manifest's commands, or give them to the developer.
@@ -103,7 +105,7 @@ Classify each result:
 | OK | check passed |
 | WARN | failed, but `blocking: false` and nothing depends on it |
 | ALT | failed, but an `alternative` whose `checks` all pass can replace it |
-| MFA | works once the developer types their MFA code in their own terminal |
+| MFA | works once the developer gives a fresh MFA code |
 | BLOCKER | failed and `blocking: true`: the app cannot run until it is fixed |
 | MANUAL | `check: null`: ask the developer |
 
@@ -122,17 +124,19 @@ Go through the BLOCKERs and ALTs in manifest order:
 - **Access with an `alternative`** → using the paths table from step 4, recommend the
   faster path that is not blocked. Run the alternative's `steps` only after the developer
   agrees. If all paths are blocked, there is nothing to run: hand over the requests.
-- **Access with `needs_mfa: true`** (when the developer chooses that path) → the MFA code
-  is always typed by the developer, in their own terminal; never ask for it in chat.
+- **Access with `needs_mfa: true`** (when the developer chooses that path) → you run the
+  MFA step yourself with a code the developer types in chat.
   1. If `has_mfa_setup` fails, send the `mfa_guide` link for the one-time setup (or offer
      the alternative) and wait.
-  2. Give the developer the `mfa_login` command, exactly as in the manifest, to run once in
-     any terminal with their code in place of `<MFA_CODE>`. It saves a temporary session to
-     an AWS profile that every terminal, and your own shell, can use. Don't use scripts
-     that keep the session only in one terminal (like `source mfa`).
-  3. When they say it is done, re-run the access `check`, then continue with `howto`
-     yourself. When the session expires, ask for `mfa_login` again.
-  4. As soon as nothing left needs AWS, run `mfa_logout` (see step 7).
+  2. Ask for a fresh 6-digit MFA code ("open your authenticator and send me the current
+     code"). Ask only when you are ready to run the command right away.
+  3. Run the access's `howto` preferred command (or `mfa_login`) with the code in place of
+     `<MFA_CODE>`. `mfa_login` saves a temporary session to an AWS profile that every
+     terminal, and your own shell, can use. Don't use scripts that keep the session only in
+     one terminal (like `source mfa`).
+  4. Wrong or expired code → ask for a new one. Otherwise re-run the access `check` and
+     continue with `howto`. When the session expires, ask for a new code.
+  5. As soon as nothing left needs AWS, run `mfa_logout` (see step 7).
 - **Config with secrets** (`config[].sources`) → never invent, print or copy values. Say
   where to get them and which keys are missing (names only).
 - **A command fails** → first match its output against `known_errors` (this manifest and

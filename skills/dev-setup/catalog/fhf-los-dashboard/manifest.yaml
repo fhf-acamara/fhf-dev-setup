@@ -99,7 +99,7 @@ access:
       aws configure get aws_access_key_id --profile default >/dev/null &&
       aws iam list-mfa-devices --profile default --query 'MFADevices[0].SerialNumber'
       --output text | grep -q '^arn:'
-    # The developer runs this ONCE, in any terminal, replacing <MFA_CODE>. It saves a
+    # Run ONCE (by the skill, with a code from the developer), replacing <MFA_CODE>. It saves a
     # temporary session to the AWS profile fhf-mfa, so every terminal (and Claude) can use it.
     # Session length = --duration-seconds (43200 = 12h; AWS allows 900 to 129600).
     mfa_login: >-
@@ -121,8 +121,8 @@ access:
       && ! aws configure list-profiles | grep -qx fhf-mfa
       && echo "MFA session removed (profile fhf-mfa)"
     howto: |
-      Preferred: the developer runs ONE command from the fhf-dev-setup folder, in their own
-      terminal, with a fresh code (never in chat):
+      Preferred: the skill asks the developer for a fresh MFA code in chat and at once runs
+      ONE command from the fhf-dev-setup folder (the developer may also run it themselves):
         make mfa <MFA_CODE>
       It logs in with MFA, runs yarn install in <workspace>/fhf-los-dashboard with a
       CodeArtifact token, and always logs out. Options: REPO_DIR=..., CA_REPO=...
@@ -228,7 +228,7 @@ known_errors:
   - match: "is not authorized to perform: codeartifact:GetAuthorizationToken"
     cause: No valid MFA session (profile fhf-mfa missing, removed or expired; Custom_MFA_Policy explicit deny).
     fix:   >-
-      The developer runs access → codeartifact → mfa_login once with a fresh code;
+      Ask the developer for a fresh code and run access → codeartifact → mfa_login;
       no MFA set up → send mfa_guide. Or use local-lib.
 
   - match: NO ACCESS to @fhf/fhf-react-components in CodeArtifact
@@ -242,7 +242,7 @@ known_errors:
 
   - match: "ExpiredToken"
     cause: The saved MFA session (profile fhf-mfa) expired (length set in mfa_login).
-    fix:   The developer runs mfa_login again with a fresh code.
+    fix:   Ask the developer for a fresh code and run mfa_login again.
 
   - match: NoCredentials
     cause: No AWS CLI credentials configured on this machine.
